@@ -560,8 +560,12 @@ template <typename T> struct ScalableSIMD {
   static constexpr size_t MAX_BYTES = MAX_LANES * sizeof(T);
   static constexpr size_t MIN_BYTES = MAX_BYTES;
   static constexpr bool IS_SCALABLE = false;
-#if defined(LIBC_TARGET_CPU_HAS_AVX512BW) || defined(LIBC_TARGET_CPU_HAS_MVE)
-  static constexpr bool HAS_PARTIAL_LOAD_SUPPORT = MAX_LANES > 1;
+#if defined(LIBC_TARGET_CPU_HAS_AVX512BW)
+  static constexpr bool HAS_PARTIAL_LOAD_SUPPORT = true;
+#elif defined(LIBC_TARGET_CPU_HAS_MVE)
+  // MVE does not have a masked load for 64-bit lanes.
+  static constexpr bool HAS_PARTIAL_LOAD_SUPPORT = MAX_LANES > 1 &&
+                                                   sizeof(T) <= 4;
 #elif defined(LIBC_TARGET_CPU_HAS_AVX2)
   static constexpr bool HAS_PARTIAL_LOAD_SUPPORT = sizeof(T) >= 4;
 #else
@@ -586,8 +590,9 @@ LIBC_INLINE Mask<D> first_n([[maybe_unused]] D d, size_t n) {
   // The compiler makes a VCTP instruction from this form.
   return simd_cast<bool>(iota<size_t, D::MAX_LANES>() < n);
 #else
-  return simd_cast<bool>(iota<Lane<D>>() < splat<Lane<D>>(static_cast<Lane<D>>(
-                                               cpp::min(n, lanes(d)))));
+  constexpr Vec<D> INDICES = iota<Lane<D>>();
+  return simd_cast<bool>(INDICES <
+                         set(d, static_cast<Lane<D>>(cpp::min(n, lanes(d)))));
 #endif
 }
 
